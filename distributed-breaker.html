@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Distributed Breaker - Interactive Simulator</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Oxygen, Ubuntu, sans-serif;
+        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        min-height: 100vh;
+        color: #eee;
+        padding: 20px;
+      }
+
+      h1 {
+        text-align: center;
+        margin-bottom: 20px;
+        color: #00d9ff;
+        font-size: 1.8em;
+      }
+
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 1fr 320px;
+        gap: 20px;
+      }
+
+      .main-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .visualization-area {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 12px;
+        padding: 20px;
+        min-height: 500px;
+      }
+
+      .side-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+      }
+
+      .panel {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 12px;
+        padding: 15px;
+      }
+
+      .panel h3 {
+        color: #00d9ff;
+        margin-bottom: 12px;
+        font-size: 0.9em;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+
+      /* Config */
+      .config-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .config-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .config-item label {
+        font-size: 0.75em;
+        color: #888;
+      }
+
+      .config-item input {
+        padding: 8px;
+        border: 1px solid #444;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.3);
+        color: #fff;
+        font-size: 1em;
+        text-align: center;
+      }
+
+      .config-item input:focus {
+        outline: none;
+        border-color: #00d9ff;
+      }
+
+      .config-actions {
+        margin-top: 12px;
+        display: flex;
+        gap: 10px;
+      }
+
+      /* Valkey State */
+      .valkey-state {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .state-item {
+        background: rgba(0, 0, 0, 0.3);
+        padding: 10px;
+        border-radius: 8px;
+        text-align: center;
+        transition: all 0.3s ease;
+      }
+
+      .state-item .label {
+        font-size: 0.7em;
+        color: #888;
+        margin-bottom: 4px;
+      }
+
+      .state-item .value {
+        font-size: 1.4em;
+        font-weight: bold;
+        color: #00ff88;
+      }
+
+      .state-item.changed {
+        background: rgba(255, 107, 107, 0.3);
+      }
+
+      .state-item.changed .value {
+        color: #ff6b6b;
+      }
+
+      /* Wait Queue */
+      .wait-queue {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+        min-height: 35px;
+        background: rgba(0, 0, 0, 0.3);
+        padding: 10px;
+        border-radius: 8px;
+        align-items: center;
+      }
+
+      .queue-token {
+        width: 24px;
+        height: 24px;
+        background: linear-gradient(135deg, #00ff88, #00d9ff);
+        border-radius: 50%;
+        animation: tokenPop 0.3s ease-out;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.7em;
+        font-weight: bold;
+        color: #000;
+      }
+
+      @keyframes tokenPop {
+        from {
+          transform: scale(0);
+        }
+        to {
+          transform: scale(1);
+        }
+      }
+
+      .queue-empty {
+        color: #555;
+        font-size: 0.8em;
+        font-style: italic;
+      }
+
+      /* Wait Channel */
+      .wait-channel-container {
+        background: rgba(0, 0, 0, 0.3);
+        padding: 12px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .channel-visual {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .channel-box {
+        width: 36px;
+        height: 36px;
+        border: 2px dashed #555;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.3s ease;
+      }
+
+      .channel-box.has-signal {
+        border-color: #00ff88;
+        border-style: solid;
+        background: rgba(0, 255, 136, 0.2);
+      }
+
+      .channel-signal {
+        width: 18px;
+        height: 18px;
+        background: #00ff88;
+        border-radius: 50%;
+      }
+
+      .channel-labels {
+        font-size: 0.75em;
+        color: #888;
+      }
+
+      .channel-labels div {
+        margin: 2px 0;
+      }
+
+      .channel-labels span {
+        color: #00d9ff;
+        font-weight: bold;
+      }
+
+      /* Goroutines */
+      .goroutines-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+      }
+
+      .goroutines-header h3 {
+        margin: 0;
+      }
+
+      .add-goroutine-btn {
+        padding: 6px 12px;
+        font-size: 0.8em;
+      }
+
+      .goroutines-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+      }
+
+      .goroutine {
+        width: 200px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 15px;
+        border: 2px solid transparent;
+        transition: all 0.3s ease;
+      }
+
+      .goroutine.leader {
+        border-color: #ffd700;
+        box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+      }
+
+      .goroutine.follower {
+        border-color: #00d9ff;
+      }
+
+      .goroutine.has-slot {
+        border-color: #00ff88;
+        background: rgba(0, 255, 136, 0.1);
+      }
+
+      .goroutine.waiting {
+        opacity: 0.7;
+      }
+
+      .goroutine-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+
+      .goroutine-id {
+        font-weight: bold;
+      }
+
+      .goroutine-badge {
+        font-size: 0.65em;
+        padding: 3px 8px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.3);
+        text-transform: uppercase;
+      }
+
+      .goroutine.leader .goroutine-badge {
+        background: #ffd700;
+        color: #000;
+      }
+
+      .goroutine.follower .goroutine-badge {
+        background: #00d9ff;
+        color: #000;
+      }
+
+      .goroutine.has-slot .goroutine-badge {
+        background: #00ff88;
+        color: #000;
+      }
+
+      .goroutine-state {
+        font-size: 0.8em;
+        color: #aaa;
+        padding: 8px;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 6px;
+        min-height: 40px;
+        margin-bottom: 10px;
+      }
+
+      .goroutine-actions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .goroutine-actions button {
+        flex: 1;
+        padding: 6px 8px;
+        font-size: 0.75em;
+        min-width: 70px;
+      }
+
+      .goroutine-actions button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .btn-release {
+        background: #ff6b6b !important;
+      }
+
+      .btn-maybe {
+        background: #00d9ff !important;
+      }
+
+      .btn-remove {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ff6b6b !important;
+      }
+
+      /* Buttons */
+      button {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 0.9em;
+        transition: all 0.2s ease;
+        background: #00d9ff;
+        color: #000;
+        font-weight: 600;
+      }
+
+      button:hover:not(:disabled) {
+        transform: translateY(-1px);
+        filter: brightness(1.1);
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      button.secondary {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+
+      /* Event Log */
+      .event-log {
+        max-height: 200px;
+        overflow-y: auto;
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 8px;
+        padding: 10px;
+        font-family: "Monaco", "Menlo", monospace;
+        font-size: 0.75em;
+      }
+
+      .log-entry {
+        padding: 4px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
+
+      .log-entry:last-child {
+        border-bottom: none;
+      }
+
+      .log-time {
+        color: #555;
+        margin-right: 8px;
+      }
+
+      .log-goroutine {
+        color: #00d9ff;
+        font-weight: bold;
+      }
+
+      .log-action {
+        color: #00ff88;
+      }
+
+      .log-result {
+        color: #ffd700;
+      }
+
+      /* Legend */
+      .legend {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 0.75em;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .legend-color {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+      }
+
+      .legend-color.leader {
+        background: #ffd700;
+      }
+      .legend-color.follower {
+        background: #00d9ff;
+      }
+      .legend-color.has-slot {
+        background: #00ff88;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Distributed Breaker - Interactive Simulator</h1>
+
+    <div class="container">
+      <div class="main-panel">
+        <div class="visualization-area">
+          <div class="goroutines-header">
+            <h3
+              style="
+                color: #00d9ff;
+                font-size: 0.9em;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+              "
+            >
+              Goroutines
+            </h3>
+            <button class="add-goroutine-btn" onclick="addGoroutine()">
+              + Add Goroutine
+            </button>
+          </div>
+          <div class="goroutines-container" id="goroutinesContainer"></div>
+
+          <div class="legend">
+            <div class="legend-item">
+              <div class="legend-color leader"></div>
+              Leader (BLPOP)
+            </div>
+            <div class="legend-item">
+              <div class="legend-color follower"></div>
+              Follower (waitChan)
+            </div>
+            <div class="legend-item">
+              <div class="legend-color has-slot"></div>
+              Has Slot
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Event Log</h3>
+          <div class="event-log" id="eventLog">
+            <div class="log-entry">
+              <span class="log-time">--:--:--</span>
+              <span
+                >Simulator ready. Add goroutines and click "Maybe()" to request
+                slots.</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-panel">
+        <div class="panel">
+          <h3>Configuration</h3>
+          <div class="config-grid">
+            <div class="config-item">
+              <label>Capacity</label>
+              <input
+                type="number"
+                id="configCapacity"
+                value="2"
+                min="1"
+                max="100"
+              />
+            </div>
+            <div class="config-item">
+              <label>Queue Depth</label>
+              <input
+                type="number"
+                id="configQueueDepth"
+                value="10"
+                min="1"
+                max="100"
+              />
+            </div>
+          </div>
+          <div class="config-actions">
+            <button onclick="applyConfig()">Apply</button>
+            <button class="secondary" onclick="resetAll()">Reset All</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Valkey State</h3>
+          <div class="valkey-state">
+            <div class="state-item" id="capacityState">
+              <div class="label">capacity</div>
+              <div class="value" id="capacityValue">2</div>
+            </div>
+            <div class="state-item" id="inflightState">
+              <div class="label">inflight</div>
+              <div class="value" id="inflightValue">0</div>
+            </div>
+            <div class="state-item" id="pendingState">
+              <div class="label">pending</div>
+              <div class="value" id="pendingValue">0</div>
+            </div>
+            <div class="state-item" id="waitingState">
+              <div class="label">waiting</div>
+              <div class="value" id="waitingValue">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Wait Queue (Valkey List)</h3>
+          <div class="wait-queue" id="waitQueue">
+            <span class="queue-empty"
+              >Empty - tokens appear when Release() is called</span
+            >
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Local Go State</h3>
+          <div class="wait-channel-container">
+            <div class="channel-visual">
+              <span style="font-size: 0.8em; color: #888">waitChan</span>
+              <div class="channel-box" id="waitChanBox"></div>
+            </div>
+            <div class="channel-labels">
+              <div>waitLeader: <span id="waitLeaderValue">false</span></div>
+              <div>buffer: <span id="waitChanBufferValue">0</span>/1</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Simulation state
+      let state = {
+        capacity: 2,
+        queueDepth: 10,
+        inflight: 0,
+        pending: 0,
+        waiting: 0,
+        waitQueue: [],
+        waitChan: false,
+        waitLeader: false,
+        goroutines: [],
+        nextGoroutineId: 1,
+        logEntries: [],
+      };
+
+      // Goroutine states
+      const GState = {
+        IDLE: "idle",
+        HAS_SLOT: "has-slot",
+        WAITING_LEADER: "waiting-leader",
+        WAITING_FOLLOWER: "waiting-follower",
+      };
+
+      function addGoroutine() {
+        const g = {
+          id: `G${state.nextGoroutineId++}`,
+          state: GState.IDLE,
+          role: null,
+          statusText: "Idle - click Maybe() to request a slot",
+        };
+        state.goroutines.push(g);
+        render();
+        log(g.id, "created", "");
+      }
+
+      function removeGoroutine(id) {
+        const idx = state.goroutines.findIndex((g) => g.id === id);
+        if (idx === -1) return;
+
+        const g = state.goroutines[idx];
+
+        // If has slot, release it first
+        if (g.state === GState.HAS_SLOT) {
+          releaseSlot(id);
+        }
+
+        // If waiting, clean up
+        if (
+          g.state === GState.WAITING_LEADER ||
+          g.state === GState.WAITING_FOLLOWER
+        ) {
+          state.pending--;
+          state.waiting--;
+          if (g.state === GState.WAITING_LEADER) {
+            state.waitLeader = false;
+            promoteFollowerToLeader();
+          }
+        }
+
+        state.goroutines.splice(idx, 1);
+        render();
+        log(id, "removed", "");
+      }
+
+      function callMaybe(id) {
+        const g = state.goroutines.find((g) => g.id === id);
+        if (!g || g.state !== GState.IDLE) return;
+
+        log(g.id, "Maybe()", "called reserve script");
+
+        // Check queue depth
+        if (state.pending >= state.capacity + state.queueDepth) {
+          g.statusText = "Queue full! ErrBreakerQueueFull";
+          log(g.id, "reserve", "queue_full");
+          render();
+          setTimeout(() => {
+            g.statusText = "Idle - click Maybe() to request a slot";
+            render();
+          }, 2000);
+          return;
+        }
+
+        // Try to get slot
+        if (state.inflight < state.capacity) {
+          // Got slot immediately
+          state.inflight++;
+          state.pending++;
+          g.state = GState.HAS_SLOT;
+          g.role = "has-slot";
+          g.statusText = "Executing thunk()... click Release to give up slot";
+          log(g.id, "reserve", "claimed (fast path)");
+          highlightState("inflightState");
+          highlightState("pendingState");
+        } else {
+          // No capacity, enter slow path
+          state.pending++;
+          state.waiting++;
+
+          if (!state.waitLeader) {
+            // Become leader
+            state.waitLeader = true;
+            g.state = GState.WAITING_LEADER;
+            g.role = "leader";
+            g.statusText = "BLPOP blocking... waiting for Release()";
+            log(g.id, "reserve", "waiting (became leader)");
+          } else {
+            // Become follower
+            g.state = GState.WAITING_FOLLOWER;
+            g.role = "follower";
+            g.statusText = "Blocked on waitChan... waiting for leader";
+            log(g.id, "reserve", "waiting (became follower)");
+          }
+          highlightState("pendingState");
+          highlightState("waitingState");
+        }
+
+        render();
+      }
+
+      function releaseSlot(id) {
+        const g = state.goroutines.find((g) => g.id === id);
+        if (!g || g.state !== GState.HAS_SLOT) return;
+
+        log(g.id, "Release()", "called release script");
+
+        // Decrement counters
+        state.inflight--;
+        state.pending--;
+        highlightState("inflightState");
+        highlightState("pendingState");
+
+        // If there are waiters, push token to wake them
+        if (state.waiting > 0) {
+          state.waitQueue.push(1);
+          log(g.id, "release", "pushed token (waiting > 0)");
+
+          // Simulate BLPOP returning for the leader
+          setTimeout(() => processWaitQueue(), 100);
+        }
+
+        g.state = GState.IDLE;
+        g.role = null;
+        g.statusText = "Idle - click Maybe() to request a slot";
+
+        render();
+      }
+
+      function processWaitQueue() {
+        if (state.waitQueue.length === 0) return;
+
+        // Find the leader
+        const leader = state.goroutines.find(
+          (g) => g.state === GState.WAITING_LEADER
+        );
+        if (!leader) {
+          // No leader, token stays in queue
+          return;
+        }
+
+        // Leader's BLPOP returns
+        state.waitQueue.shift();
+        log(leader.id, "BLPOP", "returned with token");
+
+        // Leader gives up leadership
+        state.waitLeader = false;
+
+        // Wake a follower via waitChan
+        const follower = state.goroutines.find(
+          (g) => g.state === GState.WAITING_FOLLOWER
+        );
+        if (follower) {
+          state.waitChan = true;
+          log(leader.id, "waitChan", "sent signal to wake follower");
+          render();
+
+          setTimeout(() => {
+            state.waitChan = false;
+            log(follower.id, "waitChan", "received signal");
+            render();
+
+            // Both try to claim
+            setTimeout(() => tryClaimSlot(leader, follower), 100);
+          }, 200);
+        } else {
+          // No follower, leader claims directly
+          tryClaimSlot(leader, null);
+        }
+
+        render();
+      }
+
+      function tryClaimSlot(leader, follower) {
+        // Leader tries first (simulating race, leader usually wins)
+        if (state.inflight < state.capacity) {
+          // Leader claims
+          state.inflight++;
+          state.waiting--;
+          leader.state = GState.HAS_SLOT;
+          leader.role = "has-slot";
+          leader.statusText =
+            "Executing thunk()... click Release to give up slot";
+          log(leader.id, "claim", "success! inflight++, waiting--");
+          highlightState("inflightState");
+          highlightState("waitingState");
+
+          // Follower becomes new leader if exists
+          if (follower) {
+            state.waitLeader = true;
+            follower.state = GState.WAITING_LEADER;
+            follower.role = "leader";
+            follower.statusText = "BLPOP blocking... waiting for Release()";
+            log(follower.id, "retry", "became new leader");
+          }
+        } else if (follower && state.inflight < state.capacity) {
+          // Follower claims (rare case)
+          state.inflight++;
+          state.waiting--;
+          follower.state = GState.HAS_SLOT;
+          follower.role = "has-slot";
+          follower.statusText =
+            "Executing thunk()... click Release to give up slot";
+          log(follower.id, "claim", "success!");
+
+          // Leader becomes leader again
+          state.waitLeader = true;
+          leader.state = GState.WAITING_LEADER;
+          leader.role = "leader";
+          leader.statusText = "BLPOP blocking... claim failed, retrying";
+          log(leader.id, "claim", "failed, staying as leader");
+        } else {
+          // Neither can claim, leader stays leader
+          state.waitLeader = true;
+          leader.state = GState.WAITING_LEADER;
+          leader.role = "leader";
+          leader.statusText = "BLPOP blocking... claim failed, retrying";
+          log(leader.id, "claim", "no_capacity, retry");
+
+          if (follower) {
+            // Check if follower should wake another or become leader
+            if (!state.waitLeader) {
+              state.waitLeader = true;
+              follower.state = GState.WAITING_LEADER;
+              follower.role = "leader";
+              follower.statusText = "BLPOP blocking...";
+            }
+          }
+        }
+
+        render();
+      }
+
+      function promoteFollowerToLeader() {
+        const follower = state.goroutines.find(
+          (g) => g.state === GState.WAITING_FOLLOWER
+        );
+        if (follower) {
+          state.waitLeader = true;
+          follower.state = GState.WAITING_LEADER;
+          follower.role = "leader";
+          follower.statusText = "BLPOP blocking... promoted to leader";
+          log(follower.id, "promoted", "became leader");
+
+          // Check if there's a token waiting
+          if (state.waitQueue.length > 0) {
+            setTimeout(() => processWaitQueue(), 100);
+          }
+        }
+      }
+
+      function applyConfig() {
+        const newCapacity =
+          parseInt(document.getElementById("configCapacity").value) || 2;
+        const newQueueDepth =
+          parseInt(document.getElementById("configQueueDepth").value) || 10;
+
+        state.capacity = newCapacity;
+        state.queueDepth = newQueueDepth;
+
+        log(
+          "CONFIG",
+          "updated",
+          `capacity=${newCapacity}, queueDepth=${newQueueDepth}`
+        );
+
+        // Wake waiters if capacity increased
+        if (state.waiting > 0 && state.inflight < state.capacity) {
+          const tokensToAdd = Math.min(
+            state.waiting,
+            state.capacity - state.inflight
+          );
+          for (let i = 0; i < tokensToAdd; i++) {
+            state.waitQueue.push(1);
+          }
+          log(
+            "CONFIG",
+            "capacity increased",
+            `pushed ${tokensToAdd} wake tokens`
+          );
+          setTimeout(() => processWaitQueue(), 100);
+        }
+
+        render();
+      }
+
+      function resetAll() {
+        state = {
+          capacity:
+            parseInt(document.getElementById("configCapacity").value) || 2,
+          queueDepth:
+            parseInt(document.getElementById("configQueueDepth").value) || 10,
+          inflight: 0,
+          pending: 0,
+          waiting: 0,
+          waitQueue: [],
+          waitChan: false,
+          waitLeader: false,
+          goroutines: [],
+          nextGoroutineId: 1,
+          logEntries: [],
+        };
+        render();
+        document.getElementById("eventLog").innerHTML = `
+                <div class="log-entry">
+                    <span class="log-time">--:--:--</span>
+                    <span>Simulator reset. Add goroutines and click "Maybe()" to request slots.</span>
+                </div>
+            `;
+      }
+
+      function log(goroutine, action, result) {
+        const now = new Date();
+        const time = now.toTimeString().split(" ")[0];
+        const entry = { time, goroutine, action, result };
+        state.logEntries.unshift(entry);
+        if (state.logEntries.length > 50) state.logEntries.pop();
+
+        const logEl = document.getElementById("eventLog");
+        const entryEl = document.createElement("div");
+        entryEl.className = "log-entry";
+        entryEl.innerHTML = `
+                <span class="log-time">${time}</span>
+                <span class="log-goroutine">${goroutine}</span>
+                <span class="log-action">${action}</span>
+                ${result ? `<span class="log-result">→ ${result}</span>` : ""}
+            `;
+        logEl.insertBefore(entryEl, logEl.firstChild);
+      }
+
+      function highlightState(id) {
+        const el = document.getElementById(id);
+        el.classList.add("changed");
+        setTimeout(() => el.classList.remove("changed"), 500);
+      }
+
+      function render() {
+        // Valkey state
+        document.getElementById("capacityValue").textContent = state.capacity;
+        document.getElementById("inflightValue").textContent = state.inflight;
+        document.getElementById("pendingValue").textContent = state.pending;
+        document.getElementById("waitingValue").textContent = state.waiting;
+
+        // Wait queue
+        const waitQueueEl = document.getElementById("waitQueue");
+        if (state.waitQueue.length === 0) {
+          waitQueueEl.innerHTML =
+            '<span class="queue-empty">Empty - tokens appear when Release() is called</span>';
+        } else {
+          waitQueueEl.innerHTML = state.waitQueue
+            .map((_, i) => `<div class="queue-token">${i + 1}</div>`)
+            .join("");
+        }
+
+        // Wait channel
+        const chanBox = document.getElementById("waitChanBox");
+        chanBox.className =
+          "channel-box" + (state.waitChan ? " has-signal" : "");
+        chanBox.innerHTML = state.waitChan
+          ? '<div class="channel-signal"></div>'
+          : "";
+        document.getElementById("waitLeaderValue").textContent =
+          state.waitLeader;
+        document.getElementById("waitChanBufferValue").textContent =
+          state.waitChan ? "1" : "0";
+
+        // Goroutines
+        const container = document.getElementById("goroutinesContainer");
+        container.innerHTML = state.goroutines
+          .map(
+            (g) => `
+                <div class="goroutine ${g.role || ""} ${
+              g.state === GState.WAITING_LEADER ||
+              g.state === GState.WAITING_FOLLOWER
+                ? "waiting"
+                : ""
+            }">
+                    <div class="goroutine-header">
+                        <span class="goroutine-id">${g.id}</span>
+                        <span class="goroutine-badge">${getBadgeText(g)}</span>
+                    </div>
+                    <div class="goroutine-state">${g.statusText}</div>
+                    <div class="goroutine-actions">
+                        <button class="btn-maybe" onclick="callMaybe('${
+                          g.id
+                        }')" ${
+              g.state !== GState.IDLE ? "disabled" : ""
+            }>Maybe()</button>
+                        <button class="btn-release" onclick="releaseSlot('${
+                          g.id
+                        }')" ${
+              g.state !== GState.HAS_SLOT ? "disabled" : ""
+            }>Release()</button>
+                        <button class="btn-remove secondary" onclick="removeGoroutine('${
+                          g.id
+                        }')">✕</button>
+                    </div>
+                </div>
+            `
+          )
+          .join("");
+      }
+
+      function getBadgeText(g) {
+        switch (g.state) {
+          case GState.HAS_SLOT:
+            return "Has Slot";
+          case GState.WAITING_LEADER:
+            return "Leader";
+          case GState.WAITING_FOLLOWER:
+            return "Follower";
+          default:
+            return "Idle";
+        }
+      }
+
+      // Initialize
+      render();
+    </script>
+  </body>
+</html>
